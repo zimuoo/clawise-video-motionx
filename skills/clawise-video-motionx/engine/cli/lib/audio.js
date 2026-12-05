@@ -2,6 +2,8 @@
 // processing as possible. One track that starts at 0 is wrapped as it is — no filter touches it, so the
 // film is exactly as loud as the file (a mix filter that averages its inputs would make it quieter).
 // Several tracks are placed with adelay/atrim/volume and summed without normalising.
+// Output is always stereo: a mixed track list takes its channel layout from the first input, so a mono
+// narration would otherwise turn a stereo film into a mono one.
 import { spawn, spawnSync } from 'node:child_process';
 import { MotionXError } from './project.js';
 
@@ -54,7 +56,7 @@ export function muxAudio(video, tracks, out, { duration, bitrate = '256k' } = {}
     return { mode: 'none', tracks: 0 };
   }
   const t = placeTracks(tracks, duration, 1);
-  const r = ff(['-i', video, ...t.inputs, '-map', '0:v', ...t.map, '-c:v', 'copy', '-c:a', 'aac', '-b:a', bitrate, '-ar', '48000', '-t', String(t.length), out]);
+  const r = ff(['-i', video, ...t.inputs, '-map', '0:v', ...t.map, '-c:v', 'copy', '-c:a', 'aac', '-b:a', bitrate, '-ar', '48000', '-ac', '2', '-t', String(t.length), out]);
   if (r.status !== 0) throw new MotionXError(`could not put the sound under the picture: ${r.stderr.trim().split('\n').pop()}`);
   return { mode: t.mode, tracks: tracks.length };
 }
@@ -66,7 +68,7 @@ export function encodeAudio(tracks, out, { duration, codec = ['-c:a', 'aac', '-b
   if (!tracks.length) return Promise.resolve({ mode: 'none', tracks: 0 });
   const t = placeTracks(tracks, duration, 0);
   return new Promise((ok, fail) => {
-    const child = spawn('ffmpeg', ['-v', 'error', '-y', ...t.inputs, ...t.map, '-vn', ...codec, '-t', String(t.length), out], { stdio: ['ignore', 'ignore', 'pipe'] });
+    const child = spawn('ffmpeg', ['-v', 'error', '-y', ...t.inputs, ...t.map, '-vn', ...codec, '-ac', '2', '-t', String(t.length), out], { stdio: ['ignore', 'ignore', 'pipe'] });
     let err = '';
     child.stderr.on('data', (b) => { err += b; });
     child.on('error', (e) => fail(new MotionXError(`could not start ffmpeg: ${e.message}`)));

@@ -402,6 +402,10 @@ export function missingCues(words, terms) {
 }
 
 const ROOT = /<([a-z][\w-]*)\b[^>]*\sdata-composition-id\s*=\s*["'][^"']+["'][^>]*>/i;
+const CAPTION_STYLE_TAG = /<style\b[^>]*\sid\s*=\s*["']motionx-captions-style["'][^>]*>[\s\S]*?<\/style>/i;
+const CAPTION_BOX_TAG = /<div\b[^>]*\sid\s*=\s*["']motionx-captions["'][^>]*>(?:[\s\S]*?)<\/div>/i;
+const CAPTION_DATA_TAG = /<script\b[^>]*\sid\s*=\s*["']motionx-caption-data["'][^>]*>[\s\S]*?<\/script>/i;
+const CAPTION_RUN_TAG = /<script\b[^>]*\sid\s*=\s*["']motionx-captions-runtime["'][^>]*>[\s\S]*?<\/script>/i;
 const AUDIO = /<audio\b[^>]*\sid\s*=\s*["']motionx-voice["'][^>]*>(?:\s*<\/audio>)?/i;
 const CUES = /<script\b[^>]*\sid\s*=\s*["']motionx-cues["'][^>]*>[\s\S]*?<\/script>/i;
 
@@ -423,6 +427,100 @@ function find(html, re) {
   return null;
 }
 const splice = (html, m, text) => html.slice(0, m.index) + text + html.slice(m.index + m[0].length);
+
+// ---------- captions on the picture ----------
+
+// One entry per caption line (same cuts as the .srt), ready for the injected runtime.
+export function captionPlan(sentences, { offset = 0, max = 16 } = {}) {
+  return sentences.flatMap((s) => captionLines(s, max)).map((l) => ({ text: l.text, start: r3(l.start + offset), end: r3(l.end + offset) }));
+}
+
+// Draws the captions from the composition's own timeline, so any seek shows the right line and nothing
+// depends on wall-clock time. Works with a plain MotionX.timeline: it wraps onUpdate, which the renderer
+// already drives for every seek.
+const CAPTIONS_RUNTIME = [
+  '(function () {',
+  '  if (window.__motionxCaptionsReady) return;',
+  '  var data = document.getElementById("motionx-caption-data");',
+  '  if (!data) return;',
+  '  var plan; try { plan = JSON.parse(data.textContent); } catch (e) { return; }',
+  '  var el = document.getElementById("motionx-captions");',
+  '  if (!el) return;',
+  '  var lines = plan.lines || [];',
+  '  function draw(t) {',
+  '    var hit = null;',
+  '    for (var i = 0; i < lines.length; i++) { var l = lines[i]; if (t >= l.start && t < l.end + 0.18) { hit = l; break; } }',
+  '    if (!hit) { el.style.opacity = "0"; return; }',
+  '    if (el.textContent !== hit.text) el.textContent = hit.text;',
+  '    var fi = Math.min(1, (t - hit.start) / 0.12);',
+  '    var fo = Math.min(1, Math.max(0, (hit.end + 0.18 - t) / 0.18));',
+  '    el.style.opacity = String(Math.max(0, Math.min(fi, fo)));',
+  '  }',
+  '  function arm(tl) {',
+  '    if (!tl || typeof tl.position !== "number") return false;',
+  '    if (window.__motionxCaptionsReady) return true;',
+  '    var previous = tl.onUpdate;',
+  '    tl.onUpdate = function () { if (previous) previous.call(this); draw(this.position); };',
+  '    draw(typeof tl.position === "number" ? tl.position : 0);',
+  '    window.__motionxCaptionsReady = true;',
+  '    return true;',
+  '  }',
+  '  var store = window.__timelines || (window.__timelines = {});',
+  '  var key = plan.compositionId;',
+  '  if (store[key]) { arm(store[key]); return; }',
+  '  // The composition registers its timeline after this script. Catch that assignment instead of',
+  '  // polling: a timer would run on the wall clock, and this film is a function of time only.',
+  '  var held;',
+  '  Object.defineProperty(store, key, {',
+  '    configurable: true,',
+  '    enumerable: true,',
+  '    get: function () { return held; },',
+  '    set: function (tl) { held = tl; arm(tl); }',
+  '  });',
+  '  if (window.addEventListener) window.addEventListener("load", function () { arm((window.__timelines || {})[key]); }, { once: true });',
+  '})();',
+].join('\n');
+
+// Idempotent: an existing motionx caption block is replaced in place, everything else is left alone.
+// A film without this keeps working — nothing is added unless voice runs.
+export function applyCaptions(html, { sentences, offset = 0, duration, max = 16 }) {
+  const root = find(html, ROOT);
+  if (!root) return { html, lines: 0 };
+  const a = attrs(root[0]);
+  const id = a['data-composition-id'] || 'film';
+  const w = Number(a['data-width']) || 1920;
+  const h = Number(a['data-height']) || 1080;
+  const size = Math.round(Math.max(16, Math.min(h * 0.031, w * 0.055)));
+  const bottom = Math.round(h * 0.139);
+  const width = Math.round(w * (w < h ? 0.86 : 0.82));
+  const lines = captionPlan(sentences, { offset, max });
+  // A dark plate instead of white text on whatever is behind it: the same block reads on a light film and a dark
+  // one, which a plain white caption does not. One line of CSS turns it back into bare text.
+  const style = `<style id="motionx-captions-style">#motionx-captions{position:absolute;left:50%;bottom:${bottom}px;transform:translateX(-50%);width:max-content;max-width:${width}px;box-sizing:border-box;padding:.24em .58em;border-radius:.3em;background:rgba(8,15,15,.62);text-align:center;font-family:inherit;font-size:${size}px;line-height:1.32;letter-spacing:.01em;color:#f6faf8;opacity:0;pointer-events:none}#motionx-captions:empty{display:none}</style>`;
+  const box = '<div id="motionx-captions" data-mx-id="captions"></div>';
+  const data = `<script type="application/json" id="motionx-caption-data">${JSON.stringify({ compositionId: id, duration: r3(duration), offset, lines }).replace(/</g, '\\u003c')}</script>`;
+  const runtime = `<script id="motionx-captions-runtime">${CAPTIONS_RUNTIME}</script>`;
+
+  let out = html;
+  const oldStyle = find(out, CAPTION_STYLE_TAG);
+  if (oldStyle) out = splice(out, oldStyle, style);
+  else {
+    const at = find(out, /<\/head>/i);
+    out = at ? splice(out, at, `${style}\n${at[0]}`) : out.replace(/(<html[^>]*>)/i, `$1\n${style}`);
+  }
+
+  const oldBox = find(out, CAPTION_BOX_TAG);
+  if (oldBox) out = splice(out, oldBox, box);
+  else { const r2 = find(out, ROOT); out = splice(out, r2, `${r2[0]}\n ${box}`); }
+
+  for (const [re, tag] of [[CAPTION_DATA_TAG, data], [CAPTION_RUN_TAG, runtime]]) {
+    const old = find(out, re);
+    if (old) { out = splice(out, old, tag); continue; }
+    const at = find(out, /<\/body>/i);
+    out = at ? splice(out, at, `${tag}\n${at[0]}`) : `${out}\n${tag}`;
+  }
+  return { html: out, lines: lines.length };
+}
 
 // Put the narration into the composition. Idempotent: an existing motionx-voice / motionx-cues is replaced in
 // place, and the user's own tweaks on the audio element (data-start, volume, track…) are kept.
@@ -460,7 +558,8 @@ export function applyVoice(html, { src, duration, sentences, meta = {}, fit = fa
     newDuration = Math.ceil((needed + 0.5) * 10) / 10;
     out = splice(out, rootNow, rootNow[0].replace(/(\sdata-duration\s*=\s*)(["'])[^"']*\2/, `$1"${newDuration}"`));
   }
-  return { html: out, offset, rootDuration, newDuration, words };
+  const caps = applyCaptions(out, { sentences, offset, duration });
+  return { html: caps.html, offset, rootDuration, newDuration, words, captions: caps.lines };
 }
 
 // ---------- tools ----------
@@ -483,6 +582,16 @@ const probe = (file) => Number(must('ffprobe', ['-v', 'error', '-show_entries', 
 function speechOf(file, duration, noise = '-35dB', min = 0.15) {
   const r = must('ffmpeg', ['-hide_banner', '-nostats', '-i', file, '-af', `silencedetect=noise=${noise}:d=${min}`, '-f', 'null', '-'], 'silencedetect');
   return speechIntervals(parseSilences(r.stderr, duration), duration);
+}
+
+// A take that came back empty must fail here, not after the render: a 1 s silent file looks like success to every
+// caller and would produce a film with captions and no voice.
+export function assertAudible(file, duration, label) {
+  if (!(duration > 0.2)) throw new MotionXError(`${label} is ${(Number(duration) || 0).toFixed(2)}s long — no audio was produced`);
+  const voiced = sum(speechOf(file, duration, '-45dB', 0.08).map(([a, b]) => b - a));
+  if (voiced < Math.min(0.3, duration * 0.2)) {
+    throw new MotionXError(`${label} is silent or nearly silent (${voiced.toFixed(2)}s of speech in ${duration.toFixed(2)}s) — the voice engine returned an empty take. Try another voice, or pass --audio with a real recording.`);
+  }
 }
 
 // Model files belong to the selected Clawise state directory.
@@ -567,6 +676,7 @@ export async function voice(project, opts = {}, log = () => {}) {
   const res = opts.audio
     ? fromRecording(resolve(String(opts.audio)), text, keep, tmp, opts, log)
     : fromScript(text, keep, tmp, opts, log);
+  assertAudible(res.wav, res.duration, opts.audio ? `the recording ${opts.audio}` : 'the synthesized narration');
 
   const fresh = readSource(project);
   const meta = { source: res.source, precision: res.precision };
@@ -593,6 +703,7 @@ export async function voice(project, opts = {}, log = () => {}) {
     `words    ${applied.words.length} → <script id="motionx-cues"> + ${join(assets, 'voice.words.json')}`,
     `timing   ${res.precision} — ${PRECISION[res.precision]}`,
     `captions ${srt}`,
+    ...(applied.captions ? [`on-picture ${applied.captions} caption line(s) → #motionx-captions (restyle in the #motionx-captions-style block; position and size follow the composition) `] : []),
   ];
   if (res.note) lines.push(`note     ${res.note}`);
   const end = applied.offset + res.duration;

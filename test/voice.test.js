@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   splitSentences, tokenize, weight, placeWords, placeSentence, wordsOf, parseSilences, speechIntervals,
   sentenceSpans, alignChars, charTimes, asrChars, captionLines, toSrt, cueTerms, missingCues, applyVoice, pickVoice,
+  applyCaptions, captionPlan,
 } from '../skills/clawise-video-motionx/engine/cli/lib/voice.js';
 
 const SCRIPT = 'clawise-video-motionx，一句话出片。你只要说出想法，Agent就把画面做出来。\n哪里不满意，指着画面改，它当场重做！改完一键导出，配音和字幕都对齐。';
@@ -170,7 +171,39 @@ test('applyVoice keeps the user\'s data-start/volume, shifts cues by data-start,
 test('applyVoice escapes </script> inside cue words', () => {
   const s = [{ text: 'x', tokens: [{ text: '</script>', word: true, start: 0, end: 1 }] }];
   const a = applyVoice(HTML, { src: 'assets/voice.wav', duration: 1, sentences: s });
-  assert.equal(a.html.match(/<\/script>/g).length, HTML.match(/<\/script>/g).length + 1);
+  // cues, caption data and the caption runtime each close a <script> element
+  assert.equal(a.html.match(/<\/script>/g).length, HTML.match(/<\/script>/g).length + 3);
+  assert.match(a.html, /\\u003c\/script>/); // the word stays escaped inside the JSON
+});
+
+test('applyCaptions puts a styled box, its data and a runtime into the composition', () => {
+  const sentences = splitSentences(SCRIPT).map((s, i) => ({ text: s, tokens: placeSentence(tokenize(s), [[i * 3, i * 3 + 2.5]]) }));
+  const r = applyCaptions(HTML, { sentences, duration: 12 });
+  assert.ok(r.lines >= 4, 'one line per sentence at least');
+  assert.match(r.html, /<style id="motionx-captions-style">/);
+  assert.match(r.html, /<div id="motionx-captions" data-mx-id="captions"><\/div>/);
+  assert.match(r.html, /<script type="application\/json" id="motionx-caption-data">/);
+  assert.match(r.html, /<script id="motionx-captions-runtime">/);
+  assert.match(r.html, /font-size:33px/); // 1080 * 0.031
+  // the plan carries the line text and times, and the runtime wraps the composition's own onUpdate
+  const plan = JSON.parse(/<script type="application\/json" id="motionx-caption-data">([\s\S]*?)<\/script>/.exec(r.html)[1]);
+  assert.equal(plan.compositionId, 'film');
+  assert.equal(plan.lines.length, r.lines);
+  assert.equal(plan.lines[0].text, 'clawise-video-motionx 一句话出片');
+  assert.ok(plan.lines[0].end > plan.lines[0].start);
+  assert.match(r.html, /tl\.onUpdate = function/);
+  // running it twice replaces in place instead of stacking a second layer
+  const again = applyCaptions(r.html, { sentences, duration: 12 });
+  assert.equal(again.html.match(/id="motionx-captions"/g).length, 1);
+  assert.equal(again.html.match(/id="motionx-caption-data"/g).length, 1);
+  assert.equal(again.html.match(/id="motionx-captions-runtime"/g).length, 1);
+});
+
+test('captionPlan offsets every line and never overlaps', () => {
+  const sentences = splitSentences(SCRIPT).map((s, i) => ({ text: s, tokens: placeSentence(tokenize(s), [[i * 3, i * 3 + 2.5]]) }));
+  const plan = captionPlan(sentences, { offset: 1.5 });
+  assert.equal(plan[0].start, 1.5);
+  for (let i = 1; i < plan.length; i++) assert.ok(plan[i].start >= plan[i - 1].start);
 });
 
 test('default voice: Chinese on macOS uses say:Tingting, elsewhere Kokoro', () => {

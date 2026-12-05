@@ -39,7 +39,7 @@ npx --yes github:zimuoo/clawise-video-motionx update
 npx --yes github:zimuoo/clawise-video-motionx status
 ```
 
-也可以从 Releases 下载 `clawise-video-motionx-1.2.0.zip`，在 Clawise 的技能导入中选择 ZIP。它与命令安装包含同一个完整技能，没有依赖仓库父目录的路径。
+也可以从 Releases 页下载当前版本的 `clawise-video-motionx-<版本>.zip`（有发布时才有），在 Clawise 的技能导入中选择 ZIP。它与命令安装包含同一个完整技能，没有依赖仓库父目录的路径。
 
 ## Windows
 

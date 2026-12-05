@@ -226,7 +226,14 @@ export async function checkPage(project, { samples = 24, fps = 30, onLog = () =>
   try {
     const info = film.info;
     const dur = info.duration;
-    for (const e of new Set(film.errors)) add('error', 'page-error', e);
+    const pageErrors = [...new Set(film.errors)];
+    for (const e of pageErrors) add('error', 'page-error', e);
+    // The usual cause of "MX.x is not a function": the composition calls a runtime helper without
+    // loading vendor/motionx.js (MX.vars lives in the timeline file, so MX itself exists and the
+    // failure looks like a typo instead of a missing include).
+    if (pageErrors.some((e) => /MX\.\w+ is not a function|MX is not defined/.test(e)) && !/vendor\/motionx\.js/.test(readFileSync(project.index, 'utf8'))) {
+      add('error', 'missing-vendor', 'the composition calls an MX helper (MX.music / MX.sfx / MX.clock / MX.cue / MX.region / MX.words) but does not load <script src="vendor/motionx.js"></script> — add it after vendor/motionx-timeline.js');
+    }
     if (info.id && info.timelines.length && !info.timelines.includes(info.id)) add('warning', 'timeline-id', `the timeline is registered as "${info.timelines[0]}" but the root is "${info.id}" — use window.__timelines["${info.id}"]`);
     // length bookkeeping
     const book = await film.evaluate(`(() => { const r = document.querySelector('[data-composition-id]'), tls = Object.values(window.__timelines || {}).filter((t) => t && t.duration); const a = document.getElementById('motionx-sound');

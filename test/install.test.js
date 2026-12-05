@@ -137,7 +137,28 @@ test('resolves state directory by explicit option, Clawise, OpenClaw then home',
   assert.equal(api.resolveStateDir({ stateDir: '/explicit', env, home: '/home/example' }), path.resolve('/explicit'));
   assert.equal(api.resolveStateDir({ env, home: '/home/example' }), path.resolve('/clawise'));
   assert.equal(api.resolveStateDir({ env: { OPENCLAW_STATE_DIR: '/openclaw' }, home: '/home/example' }), path.resolve('/openclaw'));
-  assert.equal(api.resolveStateDir({ env: {}, home: '/home/example' }), path.resolve('/home/example/.clawise'));
+  assert.equal(api.resolveStateDir({ env: {}, home: '/home/example' }), path.resolve('/home/example/.clawisex'));
+});
+
+test('an existing install is followed, then the current state name, then the older one', async t => {
+  const api = await installer();
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'motionx-state-'));
+  t.after(() => fs.rm(temp, { recursive: true, force: true }));
+
+  // nothing on disk: land in the directory current Clawise uses
+  assert.equal(api.defaultStateDir(temp), path.join(temp, '.clawisex'));
+
+  // only the older name exists: use it rather than creating a second state root
+  await fs.mkdir(path.join(temp, '.clawise'), { recursive: true });
+  assert.equal(api.defaultStateDir(temp), path.join(temp, '.clawise'));
+
+  // both exist, the skill is installed under the older one: update stays there
+  await fs.mkdir(path.join(temp, '.clawisex'), { recursive: true });
+  assert.equal(api.defaultStateDir(temp), path.join(temp, '.clawisex')); // newer wins when nothing is installed
+  await fs.mkdir(path.join(temp, '.clawise', 'skills', 'clawise-video-motionx'), { recursive: true });
+  assert.equal(api.defaultStateDir(temp), path.join(temp, '.clawise'));
+  await fs.mkdir(path.join(temp, '.clawisex', 'skills', 'clawise-video-motionx'), { recursive: true });
+  assert.equal(api.defaultStateDir(temp), path.join(temp, '.clawisex')); // follow the current install
 });
 
 test('root CLI import has no engine execution or filesystem side effects', async t => {

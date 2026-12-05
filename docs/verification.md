@@ -1,5 +1,17 @@
 # Verification
 
+## 1.2.0 · captions, audio channels, platform fixes
+
+- `motionx voice` now draws the captions into the picture itself: `<style id="motionx-captions-style">`, `<div id="motionx-captions">`, `<script id="motionx-caption-data">` and `<script id="motionx-captions-runtime">`. The runtime wraps the composition's own `onUpdate` (no timer, no wall clock) and the box catches the timeline assignment through a property setter when the composition script runs after it. Size and position follow the composition's width and height; the font is inherited from the film.
+- Verified on a fresh `blank` project: `motionx voice` injected 2 caption lines, `check` reported 0 errors and only the template's `no-real-material` warning (the earlier `interval` and `font-not-shipped` warnings that the first implementation caused are gone), and stills at 1.1 s and 3.0 s showed the correct line each. The first attempt failed visually (white text on a light film); the dark plate is the fix, and it was re-checked on the same frames.
+- Fixed the mono render: `amix` takes its channel layout from its first input, so a mono narration turned the whole film mono. `encodeAudio` and `muxAudio` now force `-ac 2`. Verified twice: narration only (`audio,2`) and narration plus soundtrack (`audio,2`), where the earlier build produced `audio,1`.
+- `assertAudible` rejects an empty or near-silent narration at import time (a 1 s silent take from a system voice used to import as success).
+- `motionx <command> --help` / `-h` prints that command's usage lines and does nothing else; `motionx render --help` used to start a real render.
+- `check` reports `missing-vendor` when the page error is `MX.x is not a function` and `vendor/motionx.js` is not loaded. `blank` and `clawise-launch` now load it, so a composition that follows SKILL.md's music and sound-effect instructions starts.
+- Installer state root: an existing install is followed first, then `~/.clawisex` (current), then `~/.clawise`. Windows browser discovery adds `%LOCALAPPDATA%` and `%ProgramFiles%` paths plus Brave, and reads the version from the file instead of `--version` (which opens a window on Windows).
+- Tests: `voice` 21/21, `install` 14/14, `browser` 3/3, `render` 10/10. Full suite at concurrency 4 reported 212 passed, 10 optional skips and 2 `Runtime.evaluate` timeouts in the render-heavy tests; both passed when run alone (`multimedia` 1/1, `render` 10/10), so they are load-related, not regressions.
+- Not verified on a real Windows machine: the `%LOCALAPPDATA%` lookup, the PowerShell version read and Windows rendering are covered by code review and the existing cross-platform CI only. macOS (this machine) is the platform all the numbers above came from.
+
 ## 1.1.0 · multimedia collaboration
 
 - Verified the actual Clawise image provider registration and runtime `image_generate` integration, TTS tool names/parameters/result file contract, and the locally installed `shanqian-ai` skill. Only the optional collaboration instructions and normal media handoff are distributed; no companion helpers, private service details, keys or machine paths are bundled.

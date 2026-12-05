@@ -1,5 +1,5 @@
 import * as fs from 'node:fs/promises';
-import { constants } from 'node:fs';
+import { constants, existsSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
@@ -113,8 +113,17 @@ export function validateSkillTree(entries) {
   return metadata;
 }
 
+// Clawise has used both ~/.clawisex (current) and ~/.clawise (earlier releases). Follow an existing install
+// first so `update` never moves the skill behind the app's back, then the current name, then the older one.
+export function defaultStateDir(home = os.homedir()) {
+  const candidates = [path.join(home, '.clawisex'), path.join(home, '.clawise')];
+  const installed = candidates.find(dir => existsSync(path.join(dir, 'skills', SKILL_NAME)));
+  if (installed) return installed;
+  return candidates.find(dir => existsSync(dir)) || candidates[0];
+}
+
 export function resolveStateDir({ stateDir, env = process.env, home = os.homedir() } = {}) {
-  const selected = stateDir ?? (env.CLAWISE_STATE_DIR?.trim() || env.OPENCLAW_STATE_DIR?.trim() || path.join(home, '.clawise'));
+  const selected = stateDir ?? (env.CLAWISE_STATE_DIR?.trim() || env.OPENCLAW_STATE_DIR?.trim() || defaultStateDir(home));
   if (typeof selected !== 'string' || !selected.trim() || selected.includes('\0')) throw new Error('State directory must be a nonempty local path');
   return path.resolve(selected);
 }

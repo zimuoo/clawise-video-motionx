@@ -12,7 +12,9 @@
 npx --yes github:zimuoo/clawise-video-motionx install
 ```
 
-需要 Node.js 22+ 和 Git。命令直接读取这个 GitHub 仓库，包含完整技能、引擎、模板和字体，不需要另外安装其他人的运行包。默认安装到 `~/.clawise/skills/clawise-video-motionx`；安装后在 Clawise 刷新技能列表或开始新会话。
+需要 Node.js 22+ 和 Git。命令直接读取这个 GitHub 仓库，包含完整技能、引擎、模板和字体，不需要另外安装其他人的运行包。
+
+安装位置跟着 Clawise 实际使用的 state 目录走：已经装过就更新在原来的位置，否则用 `~/.clawisex`（当前版本），再否则用 `~/.clawise`（早期版本）。`status` 会打印真实路径；要指定位置用 `--state-dir`。安装后在 Clawise 刷新技能列表或开始新会话。
 
 如果网络环境限制 GitHub 简写协议，可显式用 HTTPS：
 
@@ -37,7 +39,20 @@ npx --yes github:zimuoo/clawise-video-motionx update
 npx --yes github:zimuoo/clawise-video-motionx status
 ```
 
-也可以从 Releases 下载 `clawise-video-motionx-1.1.0.zip`，在 Clawise 的技能导入中选择 ZIP。它与命令安装包含同一个完整技能，没有依赖仓库父目录的路径。
+也可以从 Releases 下载 `clawise-video-motionx-1.2.0.zip`，在 Clawise 的技能导入中选择 ZIP。它与命令安装包含同一个完整技能，没有依赖仓库父目录的路径。
+
+## Windows
+
+- 依赖：Node.js 22+、Git、Chrome 或 Edge、FFmpeg（`winget install Gyan.FFmpeg`）。`motionx doctor` 会列出缺项和安装命令。
+- 浏览器在 `%LOCALAPPDATA%` 与 `%ProgramFiles%` 下自动查找（Chrome、Edge、Brave、Chromium），也可以 `set MOTIONX_CHROME=C:\path\chrome.exe` 指定。
+- PowerShell 里含空格的路径要加引号，命令与 macOS 相同：
+
+```powershell
+node "$env:USERPROFILE\.clawisex\skills\clawise-video-motionx\bin\motionx" doctor
+```
+
+- 语音合成统一走 Clawise TTS 或 `--audio` 传入录音；`say:` 音色只在 macOS 可用。
+- 字幕用的中文字体栈已包含 `Microsoft YaHei`，Windows 上不需要另装字体。
 
 ## 在 Clawise 里使用
 
@@ -47,7 +62,9 @@ npx --yes github:zimuoo/clawise-video-motionx status
 
 > 第 5 秒的标题太小，放大一点，其他部分保持。
 
-技能会选择方向、整理分镜、建立本地工程、检查真实关键帧，再导出。默认无平台水印；客户视频使用客户品牌。配音优先导入已有音频或接入 Clawise 中实际可用的语音能力，安装不会下载模型。
+技能会先问清用途、风格、配色、时长、画幅、声音与素材来源（用会话里的提问工具逐项确认），再整理分镜、建立本地工程、检查真实关键帧，最后导出。默认无平台水印；客户视频使用客户品牌。配音优先导入已有音频或接入 Clawise 中实际可用的语音能力，安装不会下载模型。
+
+需要画面素材时优先用 Clawise 生图生成实际图片，而不是全部用 CSS/JS 画；字幕在 `motionx voice` 导入配音时自动画到画面上（`#motionx-captions` + 一份按画幅算好的样式），不需要另写代码。
 
 ## 图片、声音、视频一起做
 

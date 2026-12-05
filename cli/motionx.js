@@ -14,7 +14,8 @@ Usage:
   motionx <engine-command> [arguments...]
 
 Installs the complete skill under <state-dir>/skills/clawise-video-motionx.
-State root: CLAWISE_STATE_DIR, then OPENCLAW_STATE_DIR, then ~/.clawise.
+State root: CLAWISE_STATE_DIR, then OPENCLAW_STATE_DIR, then the Clawise state already in use
+(~/.clawisex on current installs, ~/.clawise on earlier ones; an existing install is followed first).
 --force explicitly replaces an unowned or locally modified skill directory.
 Engine commands are forwarded directly to the bundled engine using Node.js.
 `;

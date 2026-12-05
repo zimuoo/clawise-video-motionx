@@ -8,7 +8,7 @@ Editable motion graphics, launch films and explainers for Clawise. Local studio,
 npx --yes github:zimuoo/clawise-video-motionx install
 ```
 
-Requires Node.js22+ and Git. Installs the complete skill under `~/.clawise/skills/clawise-video-motionx`. Refresh Clawise skills or start a new conversation afterward. GitHub installation works independently of npm registry publication; the registry short package command is not published yet.
+Requires Node.js 22+ and Git. Installs the complete skill into the state directory Clawise actually uses: an existing install is updated where it is, otherwise `~/.clawisex` (current), otherwise `~/.clawise` (earlier releases). Refresh Clawise skills or start a new conversation afterward. GitHub installation works independently of npm registry publication; the registry short package command is not published yet.
 
 Explicit HTTPS alternative:
 
@@ -16,7 +16,7 @@ Explicit HTTPS alternative:
 npx --yes --package=git+https://github.com/zimuoo/clawise-video-motionx.git motionx install
 ```
 
-Use `install --state-dir "/path/to/state"` for a custom state root. Priority: explicit option, `CLAWISE_STATE_DIR`, `OPENCLAW_STATE_DIR`, `~/.clawise`. `update` preserves unowned or locally edited installations unless `--force` is explicit. Concurrent edits during staging are preserved. Symlink paths are rejected; use their actual path. `status` reports ownership/version/modifications.
+Use `install --state-dir "/path/to/state"` for a custom state root. Priority: explicit option, `CLAWISE_STATE_DIR`, `OPENCLAW_STATE_DIR`, then the state root already in use. `update` preserves unowned or locally edited installations unless `--force` is explicit. Concurrent edits during staging are preserved. Symlink paths are rejected; use their actual path. `status` reports ownership/version/modifications.
 
 A self-contained ZIP is available in [Releases](https://github.com/zimuoo/clawise-video-motionx/releases/latest) for Clawise import.
 

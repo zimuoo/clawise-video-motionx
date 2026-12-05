@@ -54,6 +54,7 @@ function parse(argv) {
   const flags = {}, pos = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
+    if (a === '-h' || a === '--help' || a === 'help') { flags.help = true; continue; }
     if (a.startsWith('--')) {
       const [k, v] = a.slice(2).split('=');
       if (v !== undefined) flags[k] = v;
@@ -102,9 +103,17 @@ function describe(project, c) {
   ].filter(Boolean).join('\n');
 }
 
+// `motionx <command> --help` prints that command's lines from HELP and does nothing else.
+function usageFor(cmd) {
+  const name = cmd.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const lines = HELP.split('\n').filter((l) => new RegExp(`^  motionx ${name}(\\s|$)`).test(l));
+  return lines.length ? lines.join('\n') : HELP;
+}
+
 async function main() {
   const [cmd = 'help', ...rest] = process.argv.slice(2);
   const { flags, pos } = parse(rest);
+  if (flags.help) return out(usageFor(cmd));
 
   switch (cmd) {
     case 'help-engine': case 'help': case '--help': case '-h': return out(HELP);

@@ -39,7 +39,7 @@ Twelve templates, editable variables, local preview, pickable objects, comment i
 
 ## Images, narration and generated footage
 
-The skill uses Clawise's available `image_generate` tool for artwork, `clawise_tts_list_voices` / `clawise_tts_synthesize` for narration, and the separately installed `shanqian-ai` skill for image-to-video, video generation, digital humans and supported voice/remix workflows. MotionX owns the editable composition, timing, preview and export. Companion tools/skills must already be available; installation does not enable them, copy their private helpers, or store credentials.
+The skill uses the tool registered by Clawise's image plugin `clawise-openai-image` (Clawise Image Providers) for artwork (the callable tool name is whatever the session exposes; the plugin id is not a tool name), `clawise_tts_list_voices` / `clawise_tts_synthesize` for narration, and the separately installed `shanqian-ai` skill for image-to-video, video generation, digital humans and supported voice/remix workflows. MotionX owns the editable composition, timing, preview and export. Companion tools/skills must already be available; installation does not enable them, copy their private helpers, or store credentials.
 
 Completed local results can be imported into an existing project:
 
